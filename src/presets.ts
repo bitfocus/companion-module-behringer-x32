@@ -3,6 +3,10 @@ import { CompanionPresetDefinitions, CompanionPresetSection } from '@companion-m
 import { InstanceBaseExt, X32Types } from './util.js'
 import { GetLevelsChoiceConfigs, MUTE_TOGGLE } from './choices.js'
 
+function localVariableRef(name: string): { isExpression: true; value: string } {
+	return { isExpression: true, value: `$(local:${name})` }
+}
+
 export function GetPresetsList(
 	_instance: InstanceBaseExt,
 	state: X32State,
@@ -263,19 +267,27 @@ export function GetPresetsList(
 				color: 0xffffff,
 				bgcolor: 0x000000,
 			},
+			localVariables: [
+				{
+					variableName: 'target',
+					variableType: 'simple',
+					headline: 'Fader to dip',
+					startupValue: sampleChannel.id,
+				},
+			],
 			steps: [
 				{
 					down: [
 						{
 							actionId: 'fader_store',
 							options: {
-								target: sampleChannel.id,
+								target: localVariableRef('target'),
 							},
 						},
 						{
 							actionId: 'fader_delta',
 							options: {
-								target: sampleChannel.id,
+								target: localVariableRef('target'),
 								delta: -10,
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
@@ -287,7 +299,7 @@ export function GetPresetsList(
 						{
 							actionId: 'fader_restore',
 							options: {
-								target: sampleChannel.id,
+								target: localVariableRef('target'),
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
 								fadeType: 'ease-in',
@@ -310,21 +322,35 @@ export function GetPresetsList(
 				color: 0xffffff,
 				bgcolor: 0x000000,
 			},
+			localVariables: [
+				{
+					variableName: 'source',
+					variableType: 'simple',
+					headline: 'Channel to dip',
+					startupValue: sampleInput.id,
+				},
+				{
+					variableName: 'target',
+					variableType: 'simple',
+					headline: 'Bus to dip the send to',
+					startupValue: sampleChannelSendTarget.id,
+				},
+			],
 			steps: [
 				{
 					down: [
 						{
 							actionId: 'level_channel_store',
 							options: {
-								source: sampleInput.id,
-								target: sampleChannelSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 							},
 						},
 						{
 							actionId: 'level_channel_send_delta',
 							options: {
-								source: sampleInput.id,
-								target: sampleChannelSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 								delta: -10,
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
@@ -336,8 +362,8 @@ export function GetPresetsList(
 						{
 							actionId: 'level_channel_restore',
 							options: {
-								source: sampleInput.id,
-								target: sampleChannelSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
 								fadeType: 'ease-in',
@@ -360,21 +386,35 @@ export function GetPresetsList(
 				color: 0xffffff,
 				bgcolor: 0x000000,
 			},
+			localVariables: [
+				{
+					variableName: 'source',
+					variableType: 'simple',
+					headline: 'Bus to dip',
+					startupValue: sampleBusSendSource.id,
+				},
+				{
+					variableName: 'target',
+					variableType: 'simple',
+					headline: 'Matrix to dip the send to',
+					startupValue: sampleBusSendTarget.id,
+				},
+			],
 			steps: [
 				{
 					down: [
 						{
 							actionId: 'level_bus_store',
 							options: {
-								source: sampleBusSendSource.id,
-								target: sampleBusSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 							},
 						},
 						{
 							actionId: 'level_bus_send_delta',
 							options: {
-								source: sampleBusSendSource.id,
-								target: sampleBusSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 								delta: -10,
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
@@ -386,8 +426,8 @@ export function GetPresetsList(
 						{
 							actionId: 'level_bus_restore',
 							options: {
-								source: sampleBusSendSource.id,
-								target: sampleBusSendTarget.id,
+								source: localVariableRef('source'),
+								target: localVariableRef('target'),
 								fadeDuration: 0,
 								fadeAlgorithm: 'linear',
 								fadeType: 'ease-in',
