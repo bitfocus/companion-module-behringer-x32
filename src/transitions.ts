@@ -1,4 +1,4 @@
-import { MetaArgument } from 'osc'
+import type { OSCMetaArgument } from '@companion-module/base'
 import { fadeFpsDefault } from './config.js'
 import { Easing } from './easings.js'
 import { dbToFloat, InstanceBaseExt } from './util.js'
@@ -26,7 +26,7 @@ export class X32Transitions {
 		this.fps = instance.config.fadeFps ?? fadeFpsDefault
 	}
 
-	private sendOsc(cmd: string, arg: MetaArgument): void {
+	private sendOsc(cmd: string, arg: OSCMetaArgument): void {
 		// HACK: We send commands on a different port than we run /xremote on, so that we get change events for what we send.
 		// Otherwise we can have no confirmation that a command was accepted
 		if (this.instance.config.host) {

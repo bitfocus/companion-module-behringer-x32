@@ -1,8 +1,8 @@
-import osc from 'osc'
+import type { OscMetaArgument } from '@companion-app/osc'
 import { FeedbackId } from './feedback.js'
 
 export class X32State implements IStoredChannelSubject {
-	private readonly data: Map<string, osc.MetaArgument[]>
+	private readonly data: Map<string, OscMetaArgument[]>
 	private readonly pressStorage: Map<string, number>
 	private storedChannel: number
 
@@ -34,10 +34,10 @@ export class X32State implements IStoredChannelSubject {
 	}
 
 	// TODO better typings
-	public get(path: string): osc.MetaArgument[] | undefined {
+	public get(path: string): OscMetaArgument[] | undefined {
 		return this.data.get(path)
 	}
-	public set(path: string, data: osc.MetaArgument[]): void {
+	public set(path: string, data: OscMetaArgument[]): void {
 		this.data.set(path, data)
 	}
 

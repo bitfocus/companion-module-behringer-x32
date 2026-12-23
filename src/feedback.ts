@@ -28,7 +28,7 @@ import {
 } from './choices.js'
 import { compareNumber, floatToDB, InstanceBaseExt, padNumber, stringifyValueAlways } from './util.js'
 import { UserRouteInPath, UserRouteOutPath, parseRefToPaths, ParseRefOptions } from './paths.js'
-import osc from 'osc'
+import type { OscMetaArgument } from '@companion-app/osc'
 import { NumberComparitorPicker } from './input.js'
 import type { SetRequired } from 'type-fest'
 import {
@@ -398,7 +398,7 @@ export type FeedbacksSchema = {
 	}
 }
 
-function getDataNumber(data: osc.MetaArgument[] | undefined, index: number): number | undefined {
+function getDataNumber(data: OscMetaArgument[] | undefined, index: number): number | undefined {
 	const val = data ? data[index] : undefined
 	return val?.type === 'i' || val?.type === 'f' ? val.value : undefined
 }
@@ -464,7 +464,7 @@ export function GetFeedbacksList(
 
 	const feedbackSubscriptionWrapper = (input: {
 		getPath: (options: CompanionOptionValues) => string | null
-		getValue: (evt: CompanionFeedbackInfo, data: osc.MetaArgument[] | undefined) => boolean
+		getValue: (evt: CompanionFeedbackInfo, data: OscMetaArgument[] | undefined) => boolean
 	}): Pick<CompanionFeedbackWithCallback, 'callback' | 'unsubscribe'> => {
 		return {
 			callback: (evt: CompanionFeedbackInfo) => {
@@ -494,8 +494,8 @@ export function GetFeedbacksList(
 		contentPath: string
 		getValue: (
 			evt: CompanionFeedbackInfo,
-			screenData: osc.MetaArgument[] | undefined,
-			contentData: osc.MetaArgument[] | undefined,
+			screenData: OscMetaArgument[] | undefined,
+			contentData: OscMetaArgument[] | undefined,
 		) => boolean
 	}): Pick<CompanionFeedbackWithCallback, 'callback' | 'unsubscribe'> => {
 		const screenPath = '/-stat/screen/screen'

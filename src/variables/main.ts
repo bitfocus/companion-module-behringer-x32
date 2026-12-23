@@ -1,4 +1,5 @@
-import type { OSCMetaArgument, StringKeys } from '@companion-module/base'
+import type { StringKeys } from '@companion-module/base'
+import type { OscMetaArgument } from '@companion-app/osc'
 import { getStringArg } from './util.js'
 import type { X32State } from '../state.js'
 import { getColorChoiceFromId, GetNameFromState, GetTargetPaths } from '../choices.js'
@@ -10,7 +11,7 @@ export type MyVariableDefinition<K extends keyof VariablesSchema> = {
 	name: string
 	oscPath: string | null
 	additionalPaths?: string[]
-	getValue: (args: OSCMetaArgument[] | undefined, state: X32State) => VariablesSchema[K] | undefined
+	getValue: (args: OscMetaArgument[] | undefined, state: X32State) => VariablesSchema[K] | undefined
 }
 
 /**

@@ -3,7 +3,7 @@ import { X32Config, GetConfigFields } from './config.js'
 import { FeedbackId, GetFeedbacksList } from './feedback.js'
 import { GetPresetsList } from './presets.js'
 import { IStoredChannelObserver, X32State, X32Subscriptions } from './state.js'
-import osc from 'osc'
+import { OscUdpPort, type OscMessage, type OscMetaArgument } from '@companion-app/osc'
 import {
 	BooleanFeedbackUpgradeMap,
 	upgradeChannelOrFaderValuesFromOscPaths,
@@ -43,7 +43,7 @@ export const UpgradeScripts: CompanionStaticUpgradeScript<X32Config>[] = [
  * Companion instance class for the Behringer X32 Mixers.
  */
 export default class X32Instance extends InstanceBase<X32Types> implements InstanceBaseExt, IStoredChannelObserver {
-	private osc: osc.UDPPort
+	private osc: OscUdpPort | undefined
 	private x32State: X32State
 	private x32Subscriptions: X32Subscriptions
 	private transitions: X32Transitions
@@ -79,7 +79,6 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 	constructor(internal: unknown) {
 		super(internal)
 
-		this.osc = new osc.UDPPort({})
 		this.x32State = new X32State()
 		this.x32Subscriptions = new X32Subscriptions()
 		this.transitions = new X32Transitions(this)
@@ -222,14 +221,7 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 		this.transitions.stopAll()
 		this.x32State.detach(this)
 
-		if (this.osc) {
-			try {
-				this.osc.close()
-			} catch (_e) {
-				// Ignore
-			}
-			// delete this.osc
-		}
+		this.closeOscSocket()
 
 		this.log('debug', 'destroy')
 	}
@@ -267,26 +259,59 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 	}
 
 	private pulse(): void {
-		try {
-			this.osc.send({
-				address: '/xremote',
-				args: [],
-			})
+		if (!this.osc) return
 
-			if (!this.syncInterval) {
-				// Once handshaked, poll something with a response
-				this.osc.send({ address: '/xinfo', args: [] })
-				if (!this.reconnectTimer) {
-					this.reconnectTimer = setTimeout(() => {
-						// Timed out
-						this.reconnectTimer = undefined
-						this.setupOscSocket()
-					}, 5000)
-				}
+		this.osc.send({
+			address: '/xremote',
+			args: [],
+		})
+
+		if (!this.syncInterval) {
+			// Once handshaked, poll something with a response
+			this.osc.send({ address: '/xinfo', args: [] })
+			if (!this.reconnectTimer) {
+				this.reconnectTimer = setTimeout(() => {
+					// Timed out
+					this.reconnectTimer = undefined
+					this.setupOscSocket()
+				}, 5000)
 			}
-		} catch (_e) {
-			// Ignore
 		}
+	}
+
+	/** Close the current socket (if any), detaching it so that its late events can't affect a replacement */
+	private closeOscSocket(): void {
+		if (this.heartbeat) {
+			clearInterval(this.heartbeat)
+			this.heartbeat = undefined
+		}
+		if (this.subscribeInterval) {
+			clearInterval(this.subscribeInterval)
+			this.subscribeInterval = undefined
+		}
+
+		const port = this.osc
+		this.osc = undefined
+		if (port) {
+			port.removeAllListeners()
+			// Swallow anything emitted while the socket is closing
+			port.on('error', () => {})
+			port.close()
+		}
+	}
+
+	/** Schedule a reconnect, unless one is already pending */
+	private scheduleReconnect(delay: number): void {
+		if (this.reconnectTimer) return
+		this.reconnectTimer = setTimeout(() => {
+			if (this.syncInterval) {
+				clearInterval(this.syncInterval)
+				this.syncInterval = undefined
+			}
+
+			this.reconnectTimer = undefined
+			this.setupOscSocket()
+		}, delay)
 	}
 
 	private setupOscSocket(): void {
@@ -301,52 +326,37 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 			this.syncInterval = undefined
 		}
 
-		if (this.osc) {
-			try {
-				this.osc.close()
-			} catch (_e) {
-				// Ignore
-			}
-		}
+		this.closeOscSocket()
 
-		this.osc = new osc.UDPPort({
+		const port = new OscUdpPort({
 			localAddress: '0.0.0.0',
 			localPort: 0,
 			broadcast: true,
-			metadata: true,
 			remoteAddress: this.config.host,
 			remotePort: 10023,
 		})
+		this.osc = port
 
-		this.osc.on('error', (err: Error): void => {
+		port.on('error', (err: NodeJS.ErrnoException): void => {
+			if (!err.code) {
+				// Not a socket error, but a packet that couldn't be encoded, or a throw from one of our listeners.
+				// The connection is still fine
+				this.log('warn', `OSC error: ${err.message}`)
+				return
+			}
+
 			this.log('error', `Error: ${err.message}`)
 			this.updateStatus(InstanceStatus.ConnectionFailure, err.message)
 			this.requestQueue.clear()
 			this.inFlightRequests = {}
 
-			if (this.heartbeat) {
-				clearInterval(this.heartbeat)
-				this.heartbeat = undefined
-			}
-
-			if (this.subscribeInterval) {
-				clearInterval(this.subscribeInterval)
-				this.subscribeInterval = undefined
-			}
-
-			if (!this.reconnectTimer) {
-				this.reconnectTimer = setTimeout(() => {
-					if (this.syncInterval) {
-						clearInterval(this.syncInterval)
-						this.syncInterval = undefined
-					}
-
-					this.reconnectTimer = undefined
-					this.setupOscSocket()
-				}, 2000)
-			}
+			this.closeOscSocket()
+			this.scheduleReconnect(2000)
 		})
-		this.osc.on('ready', () => {
+		port.on('decodeError', (err) => {
+			this.log('debug', `Received a malformed OSC packet: ${err.message}`)
+		})
+		port.on('ready', () => {
 			this.pulse()
 			this.heartbeat = setInterval(() => {
 				this.pulse()
@@ -362,13 +372,9 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 
 			const doSync = (): void => {
 				if (this.osc) {
-					try {
-						this.osc.send({ address: '/xinfo', args: [] })
-						this.osc.send({ address: '/-snap/name', args: [] })
-						this.osc.send({ address: '/-snap/index', args: [] })
-					} catch (_e) {
-						// Ignore
-					}
+					this.osc.send({ address: '/xinfo', args: [] })
+					this.osc.send({ address: '/-snap/name', args: [] })
+					this.osc.send({ address: '/-snap/index', args: [] })
 				}
 			}
 			if (!this.syncInterval) {
@@ -379,21 +385,21 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 			this.updateStatus(InstanceStatus.Connecting, 'Syncing')
 		})
 
-		this.osc.on('close' as any, () => {
-			if (this.heartbeat !== undefined) {
-				clearInterval(this.heartbeat)
-				this.heartbeat = undefined
-			}
+		port.on('close', () => {
+			// The socket was closed by something other than closeOscSocket(), so reconnect
+			this.log('debug', 'OSC socket closed unexpectedly')
+			this.updateStatus(InstanceStatus.Disconnected)
+			this.requestQueue.clear()
+			this.inFlightRequests = {}
 
-			if (this.subscribeInterval) {
-				clearInterval(this.subscribeInterval)
-				this.subscribeInterval = undefined
-			}
+			this.closeOscSocket()
+			this.scheduleReconnect(2000)
 		})
 
-		this.osc.on('message', (message): void => {
+		port.on('message', (message): void => {
 			// console.log('Message', message)
-			const args = message.args as osc.MetaArgument[]
+			// The X32 never sends array arguments
+			const args = message.args as OscMetaArgument[]
 			this.x32State.set(message.address, args)
 
 			if (this.inFlightRequests[message.address]) {
@@ -426,24 +432,18 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 			}
 		})
 
-		this.osc.open()
+		port.open()
 	}
 
 	// called every 5 seconds while there is an osc connection to keep subscriptions open
 	private subscribeForUpdates(): void {
-		if (this.osc) {
-			try {
-				this.osc.send({
-					address: '/subscribe',
-					args: [
-						{ type: 's', value: '/-stat/tape/etime' },
-						{ type: 'i', value: 20 },
-					],
-				})
-			} catch (_e) {
-				// Ignore
-			}
-		}
+		this.osc?.send({
+			address: '/subscribe',
+			args: [
+				{ type: 's', value: '/-stat/tape/etime' },
+				{ type: 'i', value: 20 },
+			],
+		})
 	}
 
 	private loadVariablesData(): void {
@@ -471,6 +471,9 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 
 		this.requestQueue
 			.add(async () => {
+				const port = this.osc
+				if (!port) return
+
 				if (this.inFlightRequests[path]) {
 					this.log('debug', `Ignoring request "${path}" as one in flight`)
 					return
@@ -487,7 +490,7 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 					this.inFlightRequests[path] = resolve
 				})
 
-				this.osc.send({
+				port.send({
 					address: path,
 					args: [],
 				})
@@ -504,7 +507,7 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 			})
 	}
 
-	private triggerInvalidationsFromOsc(msg: osc.OscMessage): void {
+	private triggerInvalidationsFromOsc(msg: OscMessage): void {
 		// Check for any feedbacks to invalidate
 		const toUpdate = this.x32Subscriptions.getFeedbacks(msg.address)
 		if (toUpdate.length > 0) {

@@ -7,6 +7,7 @@ import type {
 	CompanionActionDefinitionSubscribeHooks,
 	CompanionActionDefinitionNoSubscribeHooks,
 } from '@companion-module/base'
+import type { OscMetaArgument } from '@companion-app/osc'
 import type { ActionsProps } from './main.js'
 import { MUTE_TOGGLE } from '../choices.js'
 
@@ -16,7 +17,7 @@ export function actionSubscriptionWrapper<TOptions extends CompanionOptionValues
 		getPath: (options: TOptions) => string | null
 		execute: (
 			evt: CompanionActionEvent<TOptions>,
-			cachedData: OSCMetaArgument[] | undefined,
+			cachedData: OscMetaArgument[] | undefined,
 			path: string,
 		) => OSCMetaArgument | OSCMetaArgument[] | undefined
 		shouldSubscribe: ((options: TOptions) => boolean) | boolean
@@ -51,7 +52,7 @@ export function actionSubscriptionWrapper<TOptions extends CompanionOptionValues
 }
 
 export function getResolveOnOffMute(
-	cachedData: OSCMetaArgument[] | undefined,
+	cachedData: OscMetaArgument[] | undefined,
 	cmdIsCalledOn: boolean,
 	value: number,
 ): number {

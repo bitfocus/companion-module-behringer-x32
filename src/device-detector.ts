@@ -1,5 +1,5 @@
 import { createModuleLogger } from '@companion-module/base'
-import osc from 'osc'
+import { OscUdpPort } from '@companion-app/osc'
 
 const logger = createModuleLogger('device-detector')
 
@@ -17,9 +17,10 @@ export interface X32DeviceDetector {
 
 class X32DeviceDetectorImpl implements X32DeviceDetector {
 	private readonly subscribers = new Set<string>()
-	private osc?: osc.UDPPort
+	private osc: OscUdpPort | undefined
 	private knownDevices = new Map<string, DeviceInfo>()
 	private queryTimer: NodeJS.Timeout | undefined
+	private restartTimer: NodeJS.Timeout | undefined
 
 	public subscribe(instanceId: string): void {
 		const startListening = this.subscribers.size === 0
@@ -27,6 +28,7 @@ class X32DeviceDetectorImpl implements X32DeviceDetector {
 		this.subscribers.add(instanceId)
 
 		if (startListening) {
+			this.knownDevices.clear()
 			this.startListening()
 		}
 	}
@@ -42,29 +44,30 @@ class X32DeviceDetectorImpl implements X32DeviceDetector {
 	}
 
 	private startListening(): void {
-		this.knownDevices.clear()
-
 		if (this.subscribers.size === 0) {
 			return
 		}
 
-		this.osc = new osc.UDPPort({
+		const port = new OscUdpPort({
 			localAddress: '0.0.0.0',
 			localPort: 0,
 			broadcast: true,
-			metadata: true,
 			remoteAddress: '255.255.255.255', // broadcast it
 			remotePort: 10023,
 		})
+		this.osc = port
 
-		this.osc.on('error', (err: Error): void => {
+		port.on('error', (err: Error): void => {
+			if (this.osc !== port) return
 			logger.debug(`osc error: ${err}`)
 
-			// restart the listener
-			this.stopListening()
-			this.startListening()
+			this.restartListening()
 		})
-		this.osc.on('ready', () => {
+		port.on('decodeError', (err) => {
+			logger.debug(`Received a malformed OSC packet: ${err.message}`)
+		})
+		port.on('ready', () => {
+			if (this.osc !== port) return
 			logger.debug('osc ready')
 
 			if (!this.queryTimer) {
@@ -74,20 +77,17 @@ class X32DeviceDetectorImpl implements X32DeviceDetector {
 			this.sendQuery()
 		})
 
-		this.osc.on('close' as any, () => {
+		port.on('close', () => {
+			if (this.osc !== port) return
 			logger.debug('osc closed')
 
-			// cleanup the listener
-			this.stopListening()
+			this.restartListening()
 		})
 
-		this.osc.on('message', (message): void => {
-			// console.log('Message', message)
-			const args = message.args as osc.MetaArgument[]
-
+		port.on('message', (message): void => {
 			const getStringArg = (index: number): string => {
-				const raw = args[index]
-				if (raw && raw.type === 's') {
+				const raw = message.args[index]
+				if (raw && !Array.isArray(raw) && raw.type === 's') {
 					return raw.value
 				} else {
 					return ''
@@ -99,8 +99,11 @@ class X32DeviceDetectorImpl implements X32DeviceDetector {
 				deviceName: getStringArg(1),
 				lastSeen: Date.now(),
 			}
+			if (!info.address) return
 
-			logger.info(`Heard from ${info.address} (${info.deviceName})`)
+			if (!this.knownDevices.has(info.address)) {
+				logger.info(`Heard from ${info.address} (${info.deviceName})`)
+			}
 			this.knownDevices.set(info.address, info)
 
 			// Prune out any not seen for over a minute
@@ -112,25 +115,46 @@ class X32DeviceDetectorImpl implements X32DeviceDetector {
 			}
 		})
 
-		this.osc.open()
+		port.open()
 	}
 
-	private stopListening(): void {
-		if (this.osc) {
-			try {
-				this.osc.close()
-			} catch (_e) {
-				// Ignore
-			}
-			delete this.osc
+	/** Restart the listener, after a short delay to avoid spinning on a persistent error */
+	private restartListening(): void {
+		this.closePort()
+		if (!this.restartTimer) {
+			this.restartTimer = setTimeout(() => {
+				this.restartTimer = undefined
+				this.startListening()
+			}, 5000)
 		}
+	}
 
-		this.knownDevices.clear()
+	/** Close the socket and stop querying, keeping the known devices */
+	private closePort(): void {
+		const port = this.osc
+		this.osc = undefined
+		if (port) {
+			port.removeAllListeners()
+			// Swallow anything emitted while the socket is closing
+			port.on('error', () => {})
+			port.close()
+		}
 
 		if (this.queryTimer) {
 			clearInterval(this.queryTimer)
-			delete this.queryTimer
+			this.queryTimer = undefined
 		}
+	}
+
+	private stopListening(): void {
+		this.closePort()
+
+		if (this.restartTimer) {
+			clearTimeout(this.restartTimer)
+			this.restartTimer = undefined
+		}
+
+		this.knownDevices.clear()
 	}
 
 	private sendQuery(): void {
