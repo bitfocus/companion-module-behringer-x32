@@ -102,19 +102,23 @@ export function compareNumber(
 		return false
 	}
 
+	// The desk quantises values (eg a fader at 0dB reads back as -0.0098dB), so compare at the 0.1 precision that
+	// the options are entered in, otherwise 'equal' would almost never match
+	const roundedValue = Math.round(currentValue * 10) / 10
+
 	switch (comparitor) {
 		case NumberComparitor.GreaterThan:
-			return currentValue > targetValue
+			return roundedValue > targetValue
 		case NumberComparitor.GreaterThanEqual:
-			return currentValue >= targetValue
+			return roundedValue >= targetValue
 		case NumberComparitor.LessThan:
-			return currentValue < targetValue
+			return roundedValue < targetValue
 		case NumberComparitor.LessThanEqual:
-			return currentValue <= targetValue
+			return roundedValue <= targetValue
 		case NumberComparitor.NotEqual:
-			return currentValue != targetValue
+			return roundedValue !== targetValue
 		default:
-			return currentValue === targetValue
+			return roundedValue === targetValue
 	}
 }
 
