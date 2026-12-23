@@ -159,6 +159,7 @@ export function getGoCommandActions(props: ActionsProps): CompanionActionDefinit
 				props.ensureLoaded('/-prefs/show_control')
 				props.ensureLoaded('/-show/prepos/current')
 			},
+			optionsToMonitorForSubscribe: [],
 		},
 		nextCommmand: {
 			name: 'Next Command',

@@ -643,8 +643,8 @@ export function getScreenActions(props: ActionsProps): CompanionActionDefinition
 			callback: async (action): Promise<void> => {
 				const currentScreen = props.state.get('/-stat/screen/screen')
 				const currentScreenIndex = currentScreen && currentScreen[0]?.type === 'i' ? Number(currentScreen[0]?.value) : 0
-				let screen = undefined
-				let pages = 0
+				let screen: string
+				let pages: number
 				switch (currentScreenIndex) {
 					case 1:
 						screen = 'METER'
@@ -713,6 +713,7 @@ export function getScreenActions(props: ActionsProps): CompanionActionDefinition
 				props.ensureLoaded('/-stat/screen/SCENE/page')
 				props.ensureLoaded('/-stat/screen/ASSIGN/page')
 			},
+			optionsToMonitorForSubscribe: [],
 		},
 	}
 }

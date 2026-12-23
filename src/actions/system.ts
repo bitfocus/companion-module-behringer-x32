@@ -71,6 +71,7 @@ export function getSystemActions(props: ActionsProps): CompanionActionDefinition
 			subscribe: (): void => {
 				props.ensureLoaded(`/-stat/lock`)
 			},
+			optionsToMonitorForSubscribe: [],
 		},
 	}
 }

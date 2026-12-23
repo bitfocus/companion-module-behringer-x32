@@ -2,8 +2,10 @@ import type {
 	CompanionOptionValues,
 	CompanionActionEvent,
 	OSCMetaArgument,
-	CompanionActionDefinition,
 	CompanionActionInfo,
+	CompanionActionDefinitionCallbackWithoutResult,
+	CompanionActionDefinitionSubscribeHooks,
+	CompanionActionDefinitionNoSubscribeHooks,
 } from '@companion-module/base'
 import type { ActionsProps } from './main.js'
 import { MUTE_TOGGLE } from '../choices.js'
@@ -20,29 +22,30 @@ export function actionSubscriptionWrapper<TOptions extends CompanionOptionValues
 		shouldSubscribe: ((options: TOptions) => boolean) | boolean
 		optionsToMonitorForSubscribe: Extract<keyof TOptions, string>[]
 	},
-): Pick<CompanionActionDefinition<TOptions>, 'callback' | 'subscribe' | 'optionsToMonitorForSubscribe'> {
+): CompanionActionDefinitionCallbackWithoutResult<TOptions> &
+	(CompanionActionDefinitionSubscribeHooks<TOptions> | CompanionActionDefinitionNoSubscribeHooks) {
+	const callback = (evt: CompanionActionEvent<TOptions>): void => {
+		const path = input.getPath(evt.options)
+		if (!path) return
+
+		const cachedData = props.state.get(path)
+		const values = input.execute(evt, cachedData, path)
+
+		// Check if the action gave values
+		if (!values) return
+
+		props.sendOsc(path, values)
+	}
+
+	// Only define the subscribe method when it does something
+	if (!input.shouldSubscribe) return { callback }
+
 	return {
-		callback: (evt: CompanionActionEvent<TOptions>) => {
+		callback,
+		subscribe: (evt: CompanionActionInfo<TOptions>) => {
 			const path = input.getPath(evt.options)
-			if (!path) return
-
-			const cachedData = props.state.get(path)
-			const values = input.execute(evt, cachedData, path)
-
-			// Check if the action gave values
-			if (!values) return
-
-			props.sendOsc(path, values)
+			if (path) props.ensureLoaded(path)
 		},
-		// Only define the subscribe method when it does something
-		subscribe: input.shouldSubscribe
-			? (evt: CompanionActionInfo<TOptions>) => {
-					if (!input.shouldSubscribe) return
-
-					const path = input.getPath(evt.options)
-					if (path) props.ensureLoaded(path)
-				}
-			: undefined,
 		optionsToMonitorForSubscribe: input.optionsToMonitorForSubscribe,
 	}
 }

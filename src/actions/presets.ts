@@ -106,7 +106,7 @@ export function getPresetsActions(props: ActionsProps): CompanionActionDefinitio
 				},
 			],
 			callback: (action): void => {
-				let selectedChannel = -1
+				let selectedChannel: number
 				if (action.options.channel !== 'selected') {
 					const channelRef = parseRefToPaths(action.options.channel, selectChoicesParseOptions)
 					if (channelRef?.selectNumber === undefined) return
@@ -144,6 +144,7 @@ export function getPresetsActions(props: ActionsProps): CompanionActionDefinitio
 				props.ensureLoaded(`/-libs/ch/${padNumber(evt.options.preset, 3)}/hasdata`)
 				props.ensureLoaded('/-stat/selidx')
 			},
+			optionsToMonitorForSubscribe: ['preset'],
 		},
 		'load-fx-preset': {
 			name: 'Load effects preset',
@@ -189,6 +190,7 @@ export function getPresetsActions(props: ActionsProps): CompanionActionDefinitio
 				props.ensureLoaded(`/-libs/fx/${padNumber(evt.options.preset, 3)}/hasdata`)
 				props.ensureLoaded('/-stat/selidx')
 			},
+			optionsToMonitorForSubscribe: ['preset'],
 		},
 		// Not currently working...
 		// Looks like Behringer changes things when they introduced User Routing and didnt update the OSC Command
@@ -315,6 +317,7 @@ export function getPresetsActions(props: ActionsProps): CompanionActionDefinitio
 			subscribe: (evt) => {
 				props.ensureLoaded(`/-libs/mon/${padNumber(evt.options.preset, 3)}/hasdata`)
 			},
+			optionsToMonitorForSubscribe: ['preset'],
 		},
 	}
 }
