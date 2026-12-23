@@ -496,6 +496,8 @@ export default class X32Instance extends InstanceBase<X32Types> implements Insta
 			})
 			.catch((e: unknown) => {
 				delete this.inFlightRequests[path]
+				// The queue was cleared (eg on disconnect), so this is expected
+				if (e instanceof DOMException && e.name === 'AbortError') return
 				this.log('error', `Request failed for "${path}": (${e})`)
 
 				// TODO If a timeout, can/should we retry it?
